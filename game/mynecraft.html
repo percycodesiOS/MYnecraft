@@ -226,7 +226,7 @@
 .travel form button{min-height:40px}.travel summary{cursor:pointer;color:#90c5ec}.travel p{font-size:12px!important;margin:8px 0!important}
 </style>
 <link rel="stylesheet" href="start-menu.css?v=ui-20261029-onelook4">
-<link rel="stylesheet" href="campus-interface.css?v=20261031-green">
+<link rel="stylesheet" href="campus-interface.css?v=20261130-build-bar">
 <script defer src="interface-motion.js?v=20261030-ui1"></script>
 </head>
 <body class="campus-ui">
@@ -318,6 +318,7 @@
     <!-- Everything below is folded away behind one friendly button each. -->
     <div class="start-more" aria-label="More options">
     <details class="start-advanced how-to-play" id="howToPlay"><summary>❓ How to play</summary>
+      <p><a class="illustrated-guide" href="play-guide.html" target="_blank" rel="noopener">Open the illustrated player and teacher guide ↗</a></p>
     <section class="first-minute" aria-labelledby="firstMinuteTitle">
       <div class="first-minute-heading"><div><span class="guide-eyebrow">START HERE</span><h2 id="firstMinuteTitle">Your first minute in MYnecraft</h2></div><span class="guide-mode">For class: choose Creative</span></div>
       <ol class="play-steps">
@@ -650,6 +651,7 @@ const POWER_BLOCKS=['redrock',...Object.keys(BUTTON_COLORS),'lamp'];
 let powerDirty=false;
 const INVENTORY_ADDITIONS=[...Object.keys(FLOWERS),...Object.keys(EXTRA_COLORS),'bookshelf',...POWER_BLOCKS];
 const BLOCK_KEYS = [...LEGACY_BLOCK_KEYS,...Object.keys(BLOCKS).filter(k=>!LEGACY_BLOCK_KEYS.includes(k))];
+const blockSurfaceTextures=new Set(Object.values(BLOCKS).flatMap(block=>block.mats.map(material=>material.map)).filter(Boolean));
 const GARDEN_KITS={oak:'Oak tree',cherry:'Cherry tree',pine:'Pine tree',hedge:'Leafy hedge',flowerbed:'Flower bed',pond:'Fishing pond',library:'Little library'};
 // facing: the direction from the player to the aimed block, so a library's door faces the player.
 function gardenPlan(kind,x,y,z,facing={x:0,z:-1}){
@@ -1269,6 +1271,11 @@ let graphicsBtn=null;
 const graphicsSelect=document.getElementById('graphics');
 function setGraphics(value){
   graphics=value==='detailed'?'detailed':'smooth';
+  // Blend distance levels on receding floors and hills, keeping nearby pixel art sharp.
+  const distanceFilter=graphics==='detailed'?THREE.NearestMipmapLinearFilter:THREE.NearestFilter;
+  for(const texture of blockSurfaceTextures){
+    if(texture.minFilter!==distanceFilter){texture.minFilter=distanceFilter;texture.needsUpdate=true;}
+  }
   renderer.shadowMap.enabled=graphics==='detailed';
   // Detailed shadows on a tablet stay at pixel ratio 1. A 1.5x framebuffer
   // plus the shadow map is what makes Play stall on an iPad.
@@ -1420,6 +1427,7 @@ function persistSave(){
     saveState.view = view;
     saveState.graphics = graphics;
     saveState.controls = controlsLayout;
+    saveState.buildBar = [...buildBar];
     saveState.areaLabels = areaLabels.map(v=>({...v}));
     saveState.campus = campusActors.map(a=>({name:a.name,x:a.pos.x,y:a.pos.y,z:a.pos.z,patrolIndex:a.patrolIndex||0}));
     saveState.player = { x:player.pos.x, y:player.pos.y, z:player.pos.z, yaw:player.yaw, pitch:player.pitch, sel:selected, flying:player.flying };
@@ -1485,6 +1493,10 @@ function readWorldBackup(text,depth=0){
   if(s.challenge!==undefined&&(!object(s.challenge)||!Number.isSafeInteger(s.challenge.wood)||s.challenge.wood<0||s.challenge.wood>10||!Number.isSafeInteger(s.challenge.placed)||s.challenge.placed<0||s.challenge.placed>12||typeof s.challenge.circ!=='boolean'))throw new Error('This backup has invalid challenge progress. Your world was kept.');
   const result={edits,player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch,sel:p.sel,flying:p.flying},mode:s.mode,health:s.health,dayTime:s.dayTime,inventory,campus,macekOutfit:s.macekOutfit||'polo',playerCharacter:s.playerCharacter||DEFAULT_CHARACTER,characterChosen:s.characterChosen===true&&STAFF_CHARACTER_IDS.includes(s.playerCharacter),view:s.view||'first',graphics:s.graphics||'smooth',controls:s.controls||'auto',areaLabels,challenge:normalizeChallenge(s.challenge),dayNightMode:normalizeDayNightMode(s.dayNightMode),movementHelpVisible:s.movementHelpVisible!==false,fishUnlocked:s.fishUnlocked===true};
   if(s.companionMode!==undefined)result.companionMode=s.companionMode;
+  if(s.buildBar!==undefined){
+    if(!validBuildBar(s.buildBar))throw new Error('This backup has invalid build-bar slots. Your world was kept.');
+    result.buildBar=[...s.buildBar];
+  }
   if(globalThis.MYNE_HARDCORE)result.hardcore=globalThis.MYNE_HARDCORE.normalize(s.hardcore);
   if(s.activities!==undefined){
     if(!object(s.activities)||!globalThis.MYNE_ACTIVITIES?.validateSerialized(s.activities))throw new Error('Invalid activities in backup. Your world was kept.');
@@ -3986,6 +3998,10 @@ addEventListener('blur', pauseGame);
 addEventListener('orientationchange', ()=>setControlsLayout(controlsLayout));
 
 let selected = 0; // BLOCK_KEYS index
+function validBuildBar(slots){
+  return Array.isArray(slots)&&slots.length===9&&new Set(slots).size===9&&slots.every(k=>BLOCK_KEYS.includes(k));
+}
+const buildBar=validBuildBar(saveState.buildBar)?[...saveState.buildBar]:BLOCK_KEYS.slice(0,9);
 // restore saved player position / facing / selected block from a previous session
 if (saveState.player) {
   const sp = saveState.player;
@@ -4002,6 +4018,19 @@ if (saveState.player) {
   }
   camera.position.copy(player.pos);
 }
+// Older worlds saved only the selected material. Keep it within reach on the new bar.
+if(!buildBar.includes(BLOCK_KEYS[selected]))buildBar[8]=BLOCK_KEYS[selected];
+function useBuildSlot(slot){
+  chosenAnimal=null;chosenGarden=null;activities?.unequipRod();activities?.unequipTea?.();
+  selected=BLOCK_KEYS.indexOf(buildBar[slot]);
+  refreshHotbar();
+}
+function equipInSlot(key,slot){
+  const previous=buildBar.indexOf(key);
+  if(previous!==-1)buildBar[previous]=buildBar[slot];
+  buildBar[slot]=key;
+  useBuildSlot(slot);
+}
 function recoverSchoolSavePosition(pos,flying=false){
   const feet=Math.round(pos.y-player.height),x=Math.floor(pos.x),z=Math.floor(pos.z);
   if(flying||![5,11].includes(feet)||Math.abs(pos.y-player.height-feet)>.25||!schoolFootprint(x,z))return false;
@@ -4015,20 +4044,19 @@ function recoverSchoolSavePosition(pos,flying=false){
   if(best){pos.copy(best);return true;}return false;
 }
 addEventListener('keydown', e => {
-  if(!started||isFormInput(e))return;
+  if(!started||(isFormInput(e)&&e.target?.className!=='quick-slot'))return;
   const m = e.code.match(/^Digit([1-9])$/);
-  if(m||['Digit0','BracketRight','BracketLeft'].includes(e.code)){chosenAnimal=null;chosenGarden=null;activities?.unequipRod();activities?.unequipTea?.();}
-  if (m) selected = Math.min(BLOCK_KEYS.length-1, parseInt(m[1],10)-1);
-  if(e.code==='Digit0')selected=9;
-  if(e.code==='BracketRight')selected=(selected+1)%BLOCK_KEYS.length;
-  if(e.code==='BracketLeft')selected=(selected+BLOCK_KEYS.length-1)%BLOCK_KEYS.length;
-  refreshHotbar();
+  if(m){useBuildSlot(Number(m[1])-1);return;}
+  // Preserve the older material shortcuts alongside the configurable bar.
+  if(!['Digit0','BracketRight','BracketLeft'].includes(e.code))return;
+  const material=e.code==='Digit0'?9:(selected+(e.code==='BracketRight'?1:-1)+BLOCK_KEYS.length)%BLOCK_KEYS.length;
+  if(isGroupRoom&&INVENTORY_ADDITIONS.includes(BLOCK_KEYS[material]))return;
+  equipInSlot(BLOCK_KEYS[material],Math.max(0,buildBar.indexOf(BLOCK_KEYS[selected])));
 });
 addEventListener('wheel', e => {
-  if (!started||isFormInput(e)) return;
-  chosenAnimal=null;chosenGarden=null;activities?.unequipRod();activities?.unequipTea?.();
-  selected = (selected + (e.deltaY > 0 ? 1 : -1) + BLOCK_KEYS.length) % BLOCK_KEYS.length;
-  refreshHotbar();
+  if (!started||(isFormInput(e)&&e.target?.className!=='quick-slot')||!e.deltaY) return;
+  const slot=buildBar.indexOf(BLOCK_KEYS[selected]);
+  useBuildSlot((slot+(e.deltaY>0?1:-1)+buildBar.length)%buildBar.length);
 }, { passive: true });
 
 // Pointer lock is a desktop mouse gesture only. Touch layout never requests it.
@@ -4970,7 +4998,7 @@ function tryThing(kind){
   }
   if(kind==='computer'){
     if(gameMode!=='creative'){tryStatus.textContent='Choose Creative above to build with buttons, Red rock and Computer lights.';return;}
-    chosenAnimal=null;chosenGarden=null;activities?.unequipRod();activities?.unequipTea?.();selected=BLOCK_KEYS.indexOf('button');refreshHotbar();
+    equipInSlot('button',Math.max(0,buildBar.indexOf(BLOCK_KEYS[selected])));
     startGame();say('Red button selected. Place it, put Red rock against it, then a Computer light against the Red rock. Face the button and press E. More colors are at the end of Blocks.');return;
   }
   if(kind==='dogs'){
@@ -5159,8 +5187,8 @@ fitRenderer();
 
 // ---------- hotbar ----------
 // Draw once from the same textures used in the world. No per-frame thumbnail work.
-function blockThumbnail(k){
-  const c=document.createElement('canvas');c.width=c.height=40;
+function blockThumbnail(k,canvas){
+  const c=canvas||document.createElement('canvas');c.width=c.height=40;
   c.setAttribute('aria-hidden','true');
   c.style.cssText='position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none';
   const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -5179,12 +5207,12 @@ function blockThumbnail(k){
 }
 const hotbar = document.createElement('div');
 hotbar.id='hotbar';
-hotbar.setAttribute('aria-label','Quick blocks. Open Blocks for all materials.');
+hotbar.setAttribute('aria-label','Build bar. Choose slots 1 to 9 or open Inventory to change a material.');
 hotbar.style.cssText = `
   position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
   display: flex; pointer-events: auto;
 `;
-BLOCK_KEYS.forEach((k, i) => {
+buildBar.forEach((k, i) => {
   const slot = document.createElement('button');
   slot.type='button';slot.title=BLOCKS[k].name;slot.setAttribute('aria-label',BLOCKS[k].name);
   slot.className='quick-slot';
@@ -5193,28 +5221,28 @@ BLOCK_KEYS.forEach((k, i) => {
   count.style.cssText='position:relative;z-index:1;text-shadow:1px 1px #000,-1px -1px #000;font-size:11px;line-height:1';
   slot.appendChild(count);
   slot.dataset.k = k;
-  slot.addEventListener('click',()=>{chosenAnimal=null;chosenGarden=null;activities?.unequipRod();activities?.unequipTea?.();selected=i;refreshHotbar();});
+  slot.addEventListener('click',event=>{
+    useBuildSlot(i);
+    if(event?.detail>0){renderer.domElement.tabIndex=-1;renderer.domElement.focus?.({preventScroll:true});}
+  });
   hotbar.appendChild(slot);
 });
 document.body.appendChild(hotbar);
 var quickbarReady=true;
 function refreshHotbar() {
-  const limit=touchLayoutOn()?6:9,baseCount=selected>=limit?limit-1:limit;
   [...hotbar.children].forEach((el, i) => {
-    el.hidden=(isGroupRoom&&INVENTORY_ADDITIONS.includes(BLOCK_KEYS[i]))||(i>=baseCount&&i!==selected);
-    el.style.display=el.hidden?'none':'flex';
-    el.style.outline = i === selected ? '3px solid #fff' : 'none';
-    el.style.outlineOffset = i === selected ? '2px' : '0';
-    el.setAttribute('aria-pressed',String(i===selected));
-    el.children[1].textContent=gameMode!=='creative' ? String(inventory[BLOCK_KEYS[i]]) : (i<9?String(i+1):i===9?'0':'');
-    el.style.opacity=gameMode!=='creative'&&inventory[BLOCK_KEYS[i]]===0?'.55':'1';
+    const key=buildBar[i],active=key===BLOCK_KEYS[selected],stock=inventory[key];
+    if(el.dataset.k!==key){blockThumbnail(key,el.children[0]);el.dataset.k=key;}
+    el.title=`Slot ${i+1}: ${BLOCKS[key].name} · ${gameMode==='creative'?'Unlimited':stock+' available'}`;
+    el.setAttribute('aria-label',el.title);
+    el.setAttribute('aria-pressed',String(active));
+    el.style.outline=active?'3px solid #f5cf46':'none';
+    el.style.outlineOffset=active?'-2px':'0';
+    el.children[1].textContent=gameMode==='creative'?String(i+1):String(stock);
+    el.style.opacity=gameMode!=='creative'&&stock===0?'.55':'1';
   });
 }
 refreshHotbar();
-const _origDown = window.onkeydown;
-addEventListener('keydown', e => {
-  if (/^Digit[1-9]$/.test(e.code)) refreshHotbar();
-});
 
 // The picker uses the existing materials, selected index and survival inventory.
 // Opening it pauses the world and releases held inputs; it never creates a save.
@@ -5226,6 +5254,17 @@ inventoryDialog.setAttribute('aria-modal','true');inventoryDialog.setAttribute('
 inventoryDialog.setAttribute('aria-describedby','inventoryHelp');
 const inventoryTitle=document.createElement('h2');inventoryTitle.id='inventoryTitle';inventoryTitle.textContent='Blocks / Inventory';
 const inventoryHelp=document.createElement('p');inventoryHelp.id='inventoryHelp';
+const inventoryTools=document.createElement('div');inventoryTools.className='inventory-tools';
+const searchLabel=document.createElement('label');searchLabel.textContent='Find a block';
+const inventorySearch=document.createElement('input');inventorySearch.type='search';inventorySearch.placeholder='Search materials';inventorySearch.value='';
+searchLabel.appendChild(inventorySearch);
+const slotLabel=document.createElement('label');slotLabel.textContent='Put it in build slot';
+const inventorySlot=document.createElement('select');
+buildBar.forEach((key,i)=>{const option=document.createElement('option');option.value=String(i);inventorySlot.appendChild(option);});
+slotLabel.appendChild(inventorySlot);
+inventoryTools.append(searchLabel,slotLabel);
+const searchFeedback=document.createElement('p');searchFeedback.setAttribute('role','status');
+inventorySearch.addEventListener('input',()=>refreshInventory());
 const inventoryGrid=document.createElement('div');inventoryGrid.className='inventory-grid';
 const inventoryChoices=BLOCK_KEYS.map((k,i)=>{
   const button=document.createElement('button');button.type='button';button.className='inventory-choice';
@@ -5236,7 +5275,7 @@ const inventoryChoices=BLOCK_KEYS.map((k,i)=>{
   button.append(thumbnail,name,count);
   button.addEventListener('click',event=>{
     if(!inventoryOpen||button.disabled)return;
-    chosenAnimal=null;chosenGarden=null;activities?.unequipRod();activities?.unequipTea?.();selected=i;refreshHotbar();persistSave();quest?.signal('picked');closeInventory(true,event);
+    equipInSlot(k,Number(inventorySlot.value));persistSave();quest?.signal('picked');closeInventory(true,event);
   });
   inventoryGrid.appendChild(button);return {button,count};
 });
@@ -5306,11 +5345,13 @@ const inventoryHead=document.createElement('div');inventoryHead.className='inven
 const inventoryClose=document.createElement('button');inventoryClose.type='button';inventoryClose.className='inventory-close';inventoryClose.textContent='✕';inventoryClose.setAttribute('aria-label','Back to game');
 inventoryClose.addEventListener('click',event=>closeInventory(true,event));
 inventoryHead.append(inventoryTitle,inventoryClose);
-inventoryDialog.append(inventoryHead,inventoryHelp,craftingPanel,inventoryGrid,gardenPanel,animalPanel,cozyPanel,inventoryHint,inventoryBack);inventoryOverlay.appendChild(inventoryDialog);document.body.appendChild(inventoryOverlay);
+inventoryDialog.append(inventoryHead,inventoryHelp,inventoryTools,searchFeedback,craftingPanel,inventoryGrid,gardenPanel,animalPanel,cozyPanel,inventoryHint,inventoryBack);inventoryOverlay.appendChild(inventoryDialog);document.body.appendChild(inventoryOverlay);
 function inventoryBackground(disabled){
   for(const element of [hotbar,ctrlPanel,renderer.domElement,document.getElementById('touchUI')])element.inert=disabled;
 }
 function refreshInventory(){
+  const query=inventorySearch.value.trim().toLowerCase();
+  buildBar.forEach((key,i)=>{inventorySlot.children[i].textContent=`${i+1} · ${BLOCKS[key].name}`;});
   animalPanel.hidden=isGroupRoom;
   gardenPanel.hidden=isGroupRoom||gameMode!=='creative';
   inventoryHelp.textContent=gameMode==='creative'?'Creative: every block is unlimited. Choose one to keep building.':gameMode==='hardcore'?'Hardcore: collect, craft and build. Complete goals to unlock materials, animals and teachers.':'Embrace the Challenge: choose a block you have collected. Break blocks in the world to collect more.';
@@ -5332,18 +5373,22 @@ function refreshInventory(){
   for(let i=0;i<inventoryChoices.length;i++){
     const {button,count}=inventoryChoices[i],amount=inventory[BLOCK_KEYS[i]];
     const locked=gameMode==='hardcore'&&!globalThis.MYNE_HARDCORE.canUseBlock(hardcore,BLOCK_KEYS[i]);
-    button.hidden=isGroupRoom&&INVENTORY_ADDITIONS.includes(BLOCK_KEYS[i]);
+    const key=BLOCK_KEYS[i];
+    button.hidden=(isGroupRoom&&INVENTORY_ADDITIONS.includes(key))||!(BLOCKS[key].name+' '+key).toLowerCase().includes(query);
     button.style.display=button.hidden?'none':'';
     button.disabled=button.hidden||locked||(gameMode!=='creative'&&amount===0);
     button.setAttribute('aria-pressed',String(i===selected));
     count.textContent=locked?'Unlock with goals':gameMode==='creative'?'Unlimited':amount>0?`${amount} available`:'Collect or craft';
   }
+  const matches=inventoryChoices.filter(choice=>!choice.button.hidden).length;
+  searchFeedback.textContent=query?(matches?`${matches} matching material${matches===1?'':'s'}`:'No matching blocks. Try another name.'):'';
 }
 function openInventory(){
   if(!started||inventoryOpen)return;
+  inventorySearch.value='';inventorySlot.value=String(Math.max(0,buildBar.indexOf(BLOCK_KEYS[selected])));
   inventoryOpen=true;started=false;releaseInput();refreshInventory();
   inventoryOverlay.hidden=false;inventoryBackground(true);
-  (inventoryChoices[selected].button.disabled?inventoryBack:inventoryChoices[selected].button).focus?.();
+  (touchLayoutOn()?inventoryClose:inventorySearch).focus?.();
 }
 function closeInventory(resume=true,event){
   if(!inventoryOpen)return;
@@ -5352,11 +5397,11 @@ function closeInventory(resume=true,event){
 }
 addEventListener('keydown',event=>{
   if(inventoryOpen){
-    if(event.code==='KeyI'||event.code==='Escape'){
+    if((event.code==='KeyI'&&event.target!==inventorySearch)||event.code==='Escape'){
       event.preventDefault();if(!event.repeat)closeInventory();return;
     }
     if(event.code==='Tab'){
-      const choices=[inventoryClose,...(gameMode==='hardcore'?craftingChoices.filter(c=>!c.button.disabled).map(c=>c.button):[]),...inventoryChoices.filter(c=>!c.button.disabled).map(c=>c.button),...(!gardenPanel.hidden?gardenChoices:[]),...(!animalPanel.hidden?animalChoices.filter(c=>!c.button.disabled).map(c=>c.button):[]),...(!animalPanel.hidden&&!fishingRodChoice.disabled?[fishingRodChoice]:[]),...(!animalPanel.hidden&&!putAwayAllChoice.disabled?[putAwayAllChoice]:[]),...(!cozyPanel.hidden?[teaChoice]:[]),inventoryBack];
+      const choices=[inventoryClose,inventorySearch,inventorySlot,...(gameMode==='hardcore'?craftingChoices.filter(c=>!c.button.disabled).map(c=>c.button):[]),...inventoryChoices.filter(c=>!c.button.disabled).map(c=>c.button),...(!gardenPanel.hidden?gardenChoices:[]),...(!animalPanel.hidden?animalChoices.filter(c=>!c.button.disabled).map(c=>c.button):[]),...(!animalPanel.hidden&&!fishingRodChoice.disabled?[fishingRodChoice]:[]),...(!animalPanel.hidden&&!putAwayAllChoice.disabled?[putAwayAllChoice]:[]),...(!cozyPanel.hidden?[teaChoice]:[]),inventoryBack];
       const current=choices.indexOf(document.activeElement),next=(current+(event.shiftKey?-1:1)+choices.length)%choices.length;
       event.preventDefault();choices[next].focus?.();
     }

@@ -45,7 +45,7 @@ assert.deepEqual(openGame({ broken: true }).replaced, []);
   const play = { href: 'game/mynecraft.html?mode=creative', addEventListener(type, fn) { events[type] = fn; }, setAttribute(name, value) { this[name] = value; } };
   const howto = { addEventListener(type, fn) { this[type] = fn; } }, details = { open: false };
   vm.runInNewContext(landingScript, { document: { getElementById: id => ({ 'play-button': play, 'howto-button': howto, howDetails: details })[id] ?? null, querySelectorAll: () => modes }, sessionStorage: s.sessionStorage });
-  howto.click(); assert.equal(details.open, true, 'the big How to play button also opens the full controls');
+  assert.match(landing,/id="howto-button" href="game\/play-guide\.html"/,'How to play opens the illustrated guide');
   assert.equal(s.store.get('mynecraft_title_seen'), '1', 'seeing the title screen marks the tab');
   assert.equal(s.store.has('mynecraft_start_now'), false);
   modes[1].checked = true; modes[1].change(); assert.equal(play.href, 'game/mynecraft.html?mode=survival');

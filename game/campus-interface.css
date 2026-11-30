@@ -362,3 +362,22 @@ html body.campus-ui #info,html body.campus-ui #status,html body.campus-ui #coord
 .campus-ui .teacher-stage[data-teacher="mcmichael"] .stage-role::after { content: ' · ¡Hola!'; text-transform: none; }
 .campus-ui .teacher-stage[data-teacher="macek"] .stage-role::after { content: ' · Engineering'; text-transform: none; }
 .campus-ui .teacher-stage[data-teacher="wingenbach"] .stage-role::after { content: ' · ♫'; }
+
+.campus-ui .inventory-tools { display:grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap:12px; margin:12px 0 8px; }
+.campus-ui .inventory-tools label { display:grid; gap:5px; color:#eaf7ff; font-weight:700; }
+.campus-ui .inventory-tools input,.campus-ui .inventory-tools select { box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:6px 10px; border:2px solid #78b3e0; border-radius:6px; background:white; color:#102b50; font:inherit; }
+.campus-ui .inventory-tools :focus-visible,.campus-ui .illustrated-guide:focus-visible { outline:3px solid #f5cf46; outline-offset:2px; }
+.campus-ui .illustrated-guide { color:#a6eaff; font-weight:700; }
+@media (max-width:720px) {
+  .campus-ui .title-body > .brand { width:100%; }
+  .campus-ui .title-body > .brand::after { content:""; display:block; width:100%; height:clamp(76px,20vw,110px); margin-top:8px; border:2px solid #78b3e0; border-radius:9px; background:url('assets/field-guide/campus.webp') center 51% / 100% auto no-repeat #173651; }
+  .campus-ui .title-body > .panel { order:1; }
+  .campus-ui .title-body > .quest-link { order:2; }
+  .campus-ui .panel .cta-row { order:-1; }
+  .campus-ui .panel .howto-btn { background:#f5cf46; border-color:#fff2a8; color:#102b50; }
+  html body.campus-ui.touch-device #hotbar { width:max-content; max-width:calc(100vw - 10px); scroll-snap-type:x proximity; }
+  html body.campus-ui.touch-device #hotbar .quick-slot { scroll-snap-align:center; }
+}
+@media (max-width:400px) {
+  .campus-ui .inventory-tools { grid-template-columns:1fr; gap:8px; }
+}

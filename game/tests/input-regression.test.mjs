@@ -55,6 +55,7 @@ const script=html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace
 const instrumented=script+`\n globalThis.api={
  startGame,releaseInput,setControlsLayout,readWorldBackup,worldBackupText,environmentWantsTouch,touchLayoutOn,menuBtn,renderer,lookLayer,stick,btnJump,
  modeSelect,setGraphics,player,tick,flyTag,camera,doPlace,setBlock,getBlock,persistSave,inventory,inventoryBtn,inventoryChoices,inventoryOverlay,inventoryBack,inventoryClose,inventoryDialog,inventoryGrid,gardenPanel,
+ inventorySearch,inventorySlot,searchFeedback,hotbar,buildBar,blockSurfaceTextures,
  get inventoryOpen(){return inventoryOpen;},get selected(){return selected;},
  get lookActive(){return lookActive;},get started(){return started;},get inputEpoch(){return inputEpoch;},get controls(){return controlsLayout;},
  get movement(){return keys;},get graphics(){return graphics;},get view(){return view;},
@@ -62,6 +63,12 @@ const instrumented=script+`\n globalThis.api={
 };`;
 vm.runInContext(instrumented,context);
 const a=context.api;
+const startingGraphics=a.graphics;
+a.setGraphics('detailed');
+assert([...a.blockSurfaceTextures].every(t=>t.minFilter===Three.NearestMipmapLinearFilter&&t.magFilter===Three.NearestFilter),'Detailed filters distant surfaces and retains sharp close-up pixels');
+a.setGraphics('smooth');
+assert([...a.blockSurfaceTextures].every(t=>t.minFilter===Three.NearestFilter&&t.magFilter===Three.NearestFilter),'Smooth restores the original texture sampling');
+a.setGraphics(startingGraphics);
 const mouse=()=>({type:'click',button:0,pointerType:'mouse'});
 const touch=()=>({type:'click',button:0,pointerType:'touch',sourceCapabilities:{firesTouchEvents:true}});
 function apply(next){
@@ -402,6 +409,24 @@ a.persistSave();const pickedBackup=a.readWorldBackup(a.worldBackupText());
 assert.equal(pickedBackup.edits['90,30,77'],'brick');assert.equal(pickedBackup.player.sel,7);
 a.inventoryBtn.events.click[0]();press('Escape');
 assert.equal(a.inventoryOpen,false);assert.equal(a.started,true,'Esc closes only the picker and resumes');
+// Configure a material beyond the original nine without changing the world or stock.
+a.inventoryBtn.events.click[0]();a.inventorySearch.value='glass';a.inventorySearch.events.input[0]();
+const glass=a.inventoryChoices.find(c=>c.button.dataset.block==='glass');
+assert(!glass.button.hidden);assert(a.inventoryChoices[0].button.hidden);
+press('KeyI',a.inventorySearch);assert(a.inventoryOpen,'typing i can never dismiss the search');
+a.inventorySearch.value='not a material';a.inventorySearch.events.input[0]();assert.match(a.searchFeedback.textContent,/No matching blocks/);
+a.inventorySearch.value='glass';a.inventorySearch.events.input[0]();a.inventorySlot.value='2';glass.button.events.click[0]();
+assert.equal(a.hotbar.children.length,9);assert.equal(a.hotbar.children[2].dataset.k,'glass');
+const focusedSlot={tagName:'BUTTON',className:'quick-slot'};
+press('Digit1',focusedSlot);press('Digit3',focusedSlot);assert.equal(a.selected,10);
+for(const handle of events.wheel)handle({deltaY:1,target:focusedSlot});
+assert.equal(a.hotbar.children[3]['aria-pressed'],'true');
+a.hotbar.children[2].events.click[0]();assert.equal(a.selected,10);
+const configured=a.readWorldBackup(a.worldBackupText());
+assert.equal(configured.buildBar[2],'glass');assert.equal(configured.player.sel,10);
+assert.deepEqual({...configured.inventory},{...savedBeforePicker.inventory},'sorting the bar creates no stock');
+const legacy=JSON.parse(a.worldBackupText());delete legacy.state.buildBar;assert.equal(a.readWorldBackup(JSON.stringify(legacy)).player.sel,10);
+const invalid=JSON.parse(a.worldBackupText());invalid.state.buildBar[1]=invalid.state.buildBar[2];assert.throws(()=>a.readWorldBackup(JSON.stringify(invalid)),/build-bar slots/);
 a.inventoryBtn.events.click[0]();press('KeyI');assert.equal(a.inventoryOpen,false,'I closes the picker');
 for(const tagName of ['INPUT','SELECT','TEXTAREA','BUTTON']){
  press('KeyI',{tagName});assert.equal(a.inventoryOpen,false,`${tagName} keeps I as ordinary form input`);

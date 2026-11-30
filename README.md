@@ -66,7 +66,11 @@ Progression rules live in `game/hardcore-rules.js`, resource terrain in `game/ha
 
 ## October 25 interface and character corrections
 
-The game HUD now keeps four actions visible: Menu, Blocks, Save and Help. Blocks opens the complete inventory; the quick block tray shows nine desktop or six touch choices, including the selected material. Keyboard block shortcuts still work. Settings contains camera, graphics and control layout. The folded pause menu keeps teacher choices, activities, saving and advanced tools available without placing them all over the world. Reset stays inside Save or load a world with its existing confirmation.
+The game HUD keeps Menu, Blocks, Save and Help in reach. Open Blocks, search for a material, choose a build slot and tap the material. The nine slots work with the 1–9 keys, a mouse wheel or touch. Choosing a material already on the bar swaps the two slots. Creative gives unlimited building materials. Challenge and Hardcore use the player's real stock and existing unlocks. Each world saves its own build bar, including in Download Save backups. Older backups keep their selected material. Settings contains camera, graphics and control layout. The folded pause menu keeps teacher choices, activities, saving and advanced tools available. Reset stays inside Save or load a world with its existing confirmation.
+
+On the school landing page, How to play opens the illustrated guide with keyboard and touch directions, project ideas, save and restore steps, and the first ten minutes for teachers. [Open the school player and teacher guide](https://percycodesios.github.io/CyberGrader.io/game/play-guide.html)
+
+Detailed graphics blends distant block-texture levels on receding roofs, floors and hills while keeping close-up pixels sharp. Smooth uses the original sampling and tablet resolution cap.
 
 Save keeps progress in this browser on this device; Menu > Save or load a world > Download Save creates a portable backup. The HUD states that saves are local. The clock remains visible on wider screens; exact coordinates and performance details no longer cover the play area. Position remains in the menu's world information. Touch actions keep their labels, with Down shown while flying or using a water elevator. The title's First time playing invitation pulses gently and stays still for reduced-motion settings.
 
